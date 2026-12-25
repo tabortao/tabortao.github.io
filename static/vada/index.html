@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Vada 瓦达 — 本地优先的 AI 项目管理工具</title>
+<meta name="description" content="Vada（瓦达）— 本地优先的 AI 增强项目全生命周期管理工具。项目、任务、复盘、报告、收款、附件与 AI 助理，一站式管理。" />
+<link rel="icon" type="image/png" href="images/logo.png" />
+<style>
+  :root {
+    --bg: #06070d;
+    --bg-2: #0b0d17;
+    --text: #e8eaf3;
+    --muted: #98a0b8;
+    --border: rgba(255, 255, 255, 0.09);
+    --card: rgba(255, 255, 255, 0.035);
+    --card-hover: rgba(255, 255, 255, 0.07);
+    --c1: #6366f1;
+    --c2: #a855f7;
+    --c3: #06b6d4;
+    --grad: linear-gradient(120deg, #6366f1, #a855f7 45%, #06b6d4);
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Inter", "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, -apple-system, sans-serif;
+    line-height: 1.6;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; text-decoration: none; }
+  img { display: block; max-width: 100%; }
+  ::selection { background: rgba(99, 102, 241, 0.45); }
+
+  /* ---------- 背景光斑 ---------- */
+  .bg { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+  .bg::after {
+    content: ""; position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(ellipse 80% 55% at 50% 0%, #000 25%, transparent 75%);
+    -webkit-mask-image: radial-gradient(ellipse 80% 55% at 50% 0%, #000 25%, transparent 75%);
+  }
+  .blob { position: absolute; border-radius: 50%; filter: blur(90px); opacity: .55; animation: drift 16s ease-in-out infinite alternate; }
+  .blob.a { width: 480px; height: 480px; background: #4f46e5; top: -140px; left: -120px; }
+  .blob.b { width: 420px; height: 420px; background: #9333ea; top: 22%; right: -160px; animation-delay: -5s; }
+  .blob.c { width: 460px; height: 460px; background: #0891b2; bottom: -200px; left: 28%; animation-delay: -10s; }
+  @keyframes drift {
+    from { transform: translate(0, 0) scale(1); }
+    to { transform: translate(60px, -50px) scale(1.15); }
+  }
+
+  /* ---------- 导航 ---------- */
+  header.nav {
+    position: sticky; top: 0; z-index: 50;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px clamp(16px, 4vw, 48px);
+    background: rgba(6, 7, 13, 0.55);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid transparent;
+    transition: border-color .3s, background .3s;
+  }
+  header.nav.scrolled { border-bottom-color: var(--border); background: rgba(6, 7, 13, 0.82); }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .02em; }
+  .brand img { width: 30px; height: 30px; border-radius: 8px; }
+  .brand span.cn { font-weight: 400; color: var(--muted); font-size: 13px; }
+  nav.links { display: flex; align-items: center; gap: 22px; font-size: 14px; }
+  nav.links a { color: var(--muted); transition: color .2s; }
+  nav.links a:hover { color: #fff; }
+  nav.links a.gh {
+    color: var(--text); padding: 7px 14px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card);
+    transition: background .2s, border-color .2s;
+  }
+  nav.links a.gh:hover { background: var(--card-hover); border-color: rgba(255,255,255,.22); }
+  @media (max-width: 720px) { nav.links a.sec { display: none; } }
+
+  /* ---------- 通用 section ---------- */
+  section { padding: clamp(56px, 9vw, 110px) clamp(16px, 4vw, 48px); max-width: 1180px; margin: 0 auto; }
+  .sec-head { text-align: center; margin-bottom: clamp(32px, 5vw, 56px); }
+  .kicker {
+    display: inline-block; font-size: 12px; letter-spacing: .2em; text-transform: uppercase;
+    color: transparent; background: var(--grad); -webkit-background-clip: text; background-clip: text;
+    font-weight: 700; margin-bottom: 10px;
+  }
+  h2 { font-size: clamp(26px, 3.6vw, 40px); letter-spacing: -.02em; line-height: 1.2; }
+  .sec-head p { color: var(--muted); margin-top: 12px; max-width: 620px; margin-left: auto; margin-right: auto; }
+
+  /* ---------- Hero ---------- */
+  .hero { position: relative; text-align: center; padding-top: clamp(64px, 10vw, 120px); padding-bottom: 24px; }
+  .hero .logo-wrap {
+    width: 84px; height: 84px; margin: 0 auto 22px; border-radius: 22px;
+    padding: 2px; background: var(--grad); box-shadow: 0 0 60px rgba(99,102,241,.5);
+    animation: floaty 5s ease-in-out infinite;
+  }
+  .hero .logo-wrap img { width: 100%; height: 100%; border-radius: 20px; background: #fff; }
+  @keyframes floaty { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+  .hero h1 { font-size: clamp(40px, 7vw, 80px); letter-spacing: -.03em; line-height: 1.08; font-weight: 800; }
+  .grad-text { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero .tagline { margin: 18px auto 0; max-width: 640px; color: var(--muted); font-size: clamp(15px, 1.6vw, 18px); }
+  .badges { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 26px; }
+  .badge {
+    font-size: 12.5px; padding: 6px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card); color: var(--muted);
+  }
+  .badge b { color: var(--text); font-weight: 600; }
+  .cta { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-top: 30px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; padding: 12px 26px;
+    border-radius: 999px; font-size: 15px; font-weight: 600; transition: transform .2s, box-shadow .2s, background .2s;
+  }
+  .btn.primary { background: var(--grad); color: #fff; box-shadow: 0 10px 40px rgba(99,102,241,.45); }
+  .btn.primary:hover { transform: translateY(-2px); box-shadow: 0 16px 50px rgba(139,92,246,.55); }
+  .btn.ghost { border: 1px solid var(--border); background: var(--card); }
+  .btn.ghost:hover { background: var(--card-hover); transform: translateY(-2px); }
+
+  .hero-shot {
+    position: relative; margin: clamp(40px, 6vw, 64px) auto 0; max-width: 1020px;
+    border-radius: 18px; padding: 2px; background: linear-gradient(160deg, rgba(99,102,241,.7), rgba(168,85,247,.25) 40%, rgba(6,182,212,.6));
+    box-shadow: 0 30px 120px -20px rgba(99,102,241,.55);
+  }
+  .hero-shot .inner { border-radius: 16px; overflow: hidden; background: #fff; }
+  .hero-shot img { width: 100%; height: auto; }
+  .hero-shot::before {
+    content: ""; position: absolute; inset: -40px; z-index: -1; border-radius: 40px;
+    background: radial-gradient(closest-side, rgba(99,102,241,.35), transparent);
+    filter: blur(30px);
+  }
+
+  /* ---------- 数据条 ---------- */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; padding-top: 8px; }
+  .stat {
+    text-align: center; padding: 22px 12px; border-radius: var(--radius);
+    border: 1px solid var(--border); background: var(--card);
+  }
+  .stat .num { font-size: clamp(24px, 3vw, 36px); font-weight: 800; letter-spacing: -.02em; }
+  .stat .lbl { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  @media (max-width: 720px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+
+  /* ---------- 特性 ---------- */
+  .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; }
+  .feat {
+    position: relative; padding: 24px 22px; border-radius: var(--radius);
+    border: 1px solid var(--border); background: var(--card);
+    transition: transform .25s, border-color .25s, background .25s;
+    overflow: hidden;
+  }
+  .feat::before {
+    content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity .3s;
+    background: radial-gradient(420px 160px at 20% 0%, rgba(99,102,241,.22), transparent 70%);
+  }
+  .feat:hover { transform: translateY(-4px); border-color: rgba(139,92,246,.45); background: var(--card-hover); }
+  .feat:hover::before { opacity: 1; }
+  .feat .ico { font-size: 26px; margin-bottom: 12px; }
+  .feat h3 { font-size: 16.5px; margin-bottom: 6px; }
+  .feat p { color: var(--muted); font-size: 13.5px; line-height: 1.65; }
+
+  /* ---------- 截图长廊 ---------- */
+  .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+  .shot {
+    position: relative; border-radius: var(--radius); overflow: hidden;
+    border: 1px solid var(--border); background: var(--card); cursor: zoom-in;
+    transition: transform .25s, border-color .25s, box-shadow .25s;
+  }
+  .shot:hover { transform: translateY(-4px); border-color: rgba(139,92,246,.5); box-shadow: 0 18px 50px -18px rgba(99,102,241,.5); }
+  .shot img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; transition: transform .45s ease; }
+  .shot:hover img { transform: scale(1.04); }
+  .shot .cap {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+    padding: 12px 16px; border-top: 1px solid var(--border);
+    background: rgba(11, 13, 23, .7);
+  }
+  .shot .cap b { font-size: 13.5px; font-weight: 600; }
+  .shot .cap span { font-size: 12px; color: var(--muted); text-align: right; }
+
+  /* ---------- 技术栈 ---------- */
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+  .chip {
+    font-size: 13px; padding: 8px 16px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card); color: var(--muted);
+    transition: color .2s, border-color .2s, transform .2s;
+  }
+  .chip:hover { color: #fff; border-color: rgba(139,92,246,.55); transform: translateY(-2px); }
+  .chip b { color: var(--text); font-weight: 600; }
+
+  /* ---------- 快速开始 ---------- */
+  .start-wrap { max-width: 760px; margin: 0 auto; }
+  pre.code {
+    position: relative; border-radius: var(--radius); padding: 22px 20px;
+    border: 1px solid var(--border); background: #0a0c15;
+    font-family: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+    font-size: 13.5px; line-height: 1.9; overflow-x: auto; color: #c9d1e6;
+  }
+  pre.code .cm { color: #5b6478; }
+  pre.code .cmd { color: #7dd3fc; }
+  .copy-btn {
+    position: absolute; top: 10px; right: 10px; font-size: 12px; padding: 5px 12px;
+    border-radius: 8px; border: 1px solid var(--border); background: var(--card);
+    color: var(--muted); cursor: pointer; transition: .2s;
+  }
+  .copy-btn:hover { color: #fff; border-color: rgba(255,255,255,.3); }
+
+  /* ---------- 页脚 ---------- */
+  footer {
+    border-top: 1px solid var(--border); padding: 34px 24px 44px; text-align: center;
+    color: var(--muted); font-size: 13px;
+  }
+  footer .f-brand { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-weight: 600; margin-bottom: 8px; }
+  footer .f-brand img { width: 20px; height: 20px; border-radius: 5px; }
+
+  /* ---------- 灯箱 ---------- */
+  .lightbox {
+    position: fixed; inset: 0; z-index: 100; display: none;
+    align-items: center; justify-content: center;
+    background: rgba(3, 4, 10, 0.88);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    padding: 24px;
+  }
+  .lightbox.open { display: flex; animation: lbIn .22s ease; }
+  @keyframes lbIn { from { opacity: 0; } to { opacity: 1; } }
+  .lb-stage { max-width: min(92vw, 1080px); text-align: center; }
+  .lb-stage img {
+    max-height: 78vh; width: auto; margin: 0 auto; border-radius: 12px;
+    box-shadow: 0 30px 90px rgba(0,0,0,.7); border: 1px solid rgba(255,255,255,.12);
+    background: #fff;
+  }
+  .lb-caption { margin-top: 14px; color: var(--muted); font-size: 14px; }
+  .lb-caption b { color: var(--text); margin-right: 8px; }
+  .lb-btn {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    width: 46px; height: 46px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06);
+    color: #fff; font-size: 22px; cursor: pointer; transition: background .2s; user-select: none;
+  }
+  .lb-btn:hover { background: rgba(255,255,255,.16); }
+  .lb-prev { left: 18px; }
+  .lb-next { right: 18px; }
+  .lb-close { position: absolute; top: 18px; right: 22px; font-size: 26px; line-height: 1; }
+
+  /* ---------- 入场动画 ---------- */
+  .reveal { opacity: 0; transform: translateY(26px); transition: opacity .7s ease, transform .7s ease; }
+  .reveal.in { opacity: 1; transform: none; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .reveal { opacity: 1; transform: none; }
+  }
+</style>
+</head>
+<body>
+<div class="bg" aria-hidden="true">
+  <div class="blob a"></div>
+  <div class="blob b"></div>
+  <div class="blob c"></div>
+</div>
+
+<header class="nav" id="nav">
+  <a class="brand" href="#top">
+    <img src="images/logo.png" alt="Vada" />
+    Vada <span class="cn">瓦达</span>
+  </a>
+  <nav class="links">
+    <a class="sec" href="#features">特性</a>
+    <a class="sec" href="#gallery">界面</a>
+    <a class="sec" href="#stack">技术栈</a>
+    <a class="sec" href="#start">快速开始</a>
+    <a class="gh" href="https://github.com/tabortao/Vada" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+  </nav>
+</header>
+
+<main>
+  <!-- Hero -->
+  <section class="hero" id="top">
+    <div class="logo-wrap"><img src="images/logo.png" alt="Vada Logo" /></div>
+    <h1><span class="grad-text">Vada 瓦达</span></h1>
+    <p class="tagline">本地优先的 <b>AI 增强项目全生命周期管理工具</b> —— 项目、任务、复盘、报告、收款、附件与 AI 助理，一站式管理。数据只属于你自己。</p>
+
+    <div class="badges">
+      <span class="badge"><b>v2.42.1</b></span>
+      <span class="badge">Tauri 2.x</span>
+      <span class="badge">Rust</span>
+      <span class="badge">React 18</span>
+      <span class="badge">SQLite 本地存储</span>
+      <span class="badge">MIT License</span>
+    </div>
+
+    <div class="cta">
+      <a class="btn primary" href="#gallery">看看界面 →</a>
+      <a class="btn ghost" href="#start">5 分钟跑起来</a>
+    </div>
+
+    <div class="hero-shot reveal">
+      <div class="inner"><img src="images/workspace.png" alt="Vada 工作台" /></div>
+    </div>
+  </section>
+
+  <!-- 数据条 -->
+  <section class="stats reveal" aria-label="关键数字">
+    <div class="stat"><div class="num grad-text" data-count="22">0</div><div class="lbl">AI 工具调用</div></div>
+    <div class="stat"><div class="num grad-text" data-count="7">0</div><div class="lbl">资源 REST 路由</div></div>
+    <div class="stat"><div class="num grad-text" data-count="8">0</div><div class="lbl">CLI 资源子命令</div></div>
+    <div class="stat"><div class="num grad-text" data-count="100">0</div><div class="lbl">% 数据本地优先</div></div>
+  </section>
+
+  <!-- 特性 -->
+  <section id="features">
+    <div class="sec-head reveal">
+      <div class="kicker">FEATURES</div>
+      <h2>为独立工程师打造的<br /><span class="grad-text">本地优先工作台</span></h2>
+      <p>项目档案 + 任务 + AI 助理三位一体。所有数据存在你自己的电脑上，Vada 自身不上传任何数据。</p>
+    </div>
+    <div class="features">
+      <div class="feat reveal">
+        <div class="ico">🗂️</div>
+        <h3>本地优先</h3>
+        <p>SQLite 单文件数据库（%AppData%\Vada\vada.db），离线可用；AI 调用可走任意 OpenAI 兼容服务。</p>
+      </div>
+      <div class="feat reveal">
+        <div class="ico">🤖</div>
+        <h3>AI 助理</h3>
+        <p>22 个工具调用（项目 7 + 任务 9 + 备注 5 + 时间 1），灵魂 SOUL + 长期记忆 + 技能系统 + 多对话。</p>
+      </div>
+      <div class="feat reveal">
+        <div class="ico">🗓️</div>
+        <h3>多视图任务管理</h3>
+        <p>列表 / 时间轴（甘特）/ 看板 / 项目 / 日历（年 · 月 · 周 · 日程），拖拽排序、分组与筛选。</p>
+      </div>
+      <div class="feat reveal">
+        <div class="ico">⌨️</div>
+        <h3>CLI 命令行</h3>
+        <p>独立二进制直连 SQLite，不依赖 Vada.exe。8 类资源子命令，表格 / JSON 双输出。</p>
+      </div>
+      <div class="feat reveal">
+        <div class="ico">🔌</div>
+        <h3>REST API + MCP</h3>
+        <p>Axum 0.7 + Bearer Token，与 Tauri IPC 共用 service 层；Streamable HTTP MCP 供 Claude / Cursor 等直接调用。</p>
+      </div>
+      <div class="feat reveal">
+        <div class="ico">📱</div>
+        <h3>本机 Web 端</h3>
+        <p>127.0.0.1:1422 移动优先页面，可安装为 PWA；SSE 与桌面实时联动，局域网访问可一键开启。</p>
+      </div>
+      <div class="feat reveal">
+        <div class="ico">📊</div>
+        <h3>报告与复盘</h3>
+        <p>周 / 月 / 年 / 临时四套报告模板，AI 真生成；复盘中心支持周期翻页、AI 总结与数据可视化。</p>
+      </div>
+      <div class="feat reveal">
+        <div class="ico">🧰</div>
+        <h3>小而全的贴心功能</h3>
+        <p>番茄钟 + 能量自评、快捷录入全局热键、作息搭子、云朵猫补水站、多主题、一键备份与恢复。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 截图长廊 -->
+  <section id="gallery">
+    <div class="sec-head reveal">
+      <div class="kicker">SCREENSHOTS</div>
+      <h2>真实界面 <span class="grad-text">一眼看懂</span></h2>
+      <p>点击任意截图可放大查看，支持 ← → 键切换。</p>
+    </div>
+    <div class="gallery" id="gallery-grid">
+      <figure class="shot reveal" data-title="工作台" data-desc="今日待办、项目总览、每周进度与云朵猫补水站">
+        <img src="images/workspace.png" alt="工作台" loading="lazy" />
+        <figcaption class="cap"><b>工作台</b><span>今日待办 · 项目总览 · 每周追踪</span></figcaption>
+      </figure>
+      <figure class="shot reveal" data-title="任务台" data-desc="时间轴甘特视图，任务输入栏支持 AI 智能解析">
+        <img src="images/tasks.png" alt="任务台" loading="lazy" />
+        <figcaption class="cap"><b>任务台</b><span>时间轴 / 看板 / 列表多视图</span></figcaption>
+      </figure>
+      <figure class="shot reveal" data-title="项目管理" data-desc="项目阶段、进度、状态一目了然">
+        <img src="images/projects.png" alt="项目管理" loading="lazy" />
+        <figcaption class="cap"><b>项目管理</b><span>阶段 · 进度 · 状态管理</span></figcaption>
+      </figure>
+      <figure class="shot reveal" data-title="日历等多种视图" data-desc="年 / 月 / 周 / 日程，四种视角看待办">
+        <img src="images/calendar.png" alt="日历等多种视图" loading="lazy" />
+        <figcaption class="cap"><b>日历等多种视图</b><span>年 / 月 / 周 / 日程</span></figcaption>
+      </figure>
+      <figure class="shot reveal" data-title="复盘中心" data-desc="日 / 周 / 月 / 年复盘，AI 总结与心情记录">
+        <img src="images/review.png" alt="复盘中心" loading="lazy" />
+        <figcaption class="cap"><b>复盘中心</b><span>日 / 周 / 月 / 年复盘</span></figcaption>
+      </figure>
+      <figure class="shot reveal" data-title="报告中心" data-desc="周报 / 月报 / 年报，支持模板与 AI 真生成">
+        <img src="images/reports.png" alt="报告中心" loading="lazy" />
+        <figcaption class="cap"><b>报告中心</b><span>周报 / 月报 / 年报 · AI 生成</span></figcaption>
+      </figure>
+      <figure class="shot reveal" data-title="AI 助理" data-desc="对话式管理项目与任务，自动识别项目与时间">
+        <img src="images/ai.png" alt="AI 助理" loading="lazy" />
+        <figcaption class="cap"><b>AI 助理</b><span>思考过程可见 · 工具调用</span></figcaption>
+      </figure>
+      <figure class="shot reveal" data-title="MCP 服务" data-desc="让 Claude / Cursor 等 AI 工具直接读写你的项目数据">
+        <img src="images/mcp.png" alt="MCP 服务" loading="lazy" />
+        <figcaption class="cap"><b>MCP 服务</b><span>接入 Claude / Cursor</span></figcaption>
+      </figure>
+      <figure class="shot reveal" data-title="快捷记录" data-desc="全局热键呼出，随手记一条">
+        <img src="images/quick-add.png" alt="快捷记录" loading="lazy" />
+        <figcaption class="cap"><b>快捷记录</b><span>全局热键 · 随手记</span></figcaption>
+      </figure>
+      <figure class="shot reveal" data-title="多变主题" data-desc="多套主题随心切换">
+        <img src="images/themes.png" alt="多变主题" loading="lazy" />
+        <figcaption class="cap"><b>多变主题</b><span>多套配色随心换</span></figcaption>
+      </figure>
+      <figure class="shot reveal" data-title="通知提醒" data-desc="任务提醒 / 作息搭子 / 云朵猫补水提醒">
+        <img src="images/notifications.png" alt="通知" loading="lazy" />
+        <figcaption class="cap"><b>通知</b><span>任务提醒 · 作息搭子 · 补水提醒</span></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- 技术栈 -->
+  <section id="stack">
+    <div class="sec-head reveal">
+      <div class="kicker">TECH STACK</div>
+      <h2>现代、轻量、<span class="grad-text">可掌控</span></h2>
+    </div>
+    <div class="chips reveal">
+      <span class="chip"><b>Tauri 2.x</b></span>
+      <span class="chip"><b>Rust</b></span>
+      <span class="chip"><b>React 18</b></span>
+      <span class="chip"><b>TypeScript</b></span>
+      <span class="chip"><b>Vite</b></span>
+      <span class="chip"><b>Tailwind CSS v3</b></span>
+      <span class="chip"><b>Radix UI</b></span>
+      <span class="chip"><b>Zustand</b></span>
+      <span class="chip"><b>TanStack Query v5</b></span>
+      <span class="chip"><b>SeaORM 1.1</b></span>
+      <span class="chip"><b>Axum 0.7</b></span>
+      <span class="chip"><b>SQLite</b></span>
+      <span class="chip"><b>JSON-RPC / MCP</b></span>
+      <span class="chip"><b>NSIS 安装器</b></span>
+    </div>
+  </section>
+
+  <!-- 快速开始 -->
+  <section id="start">
+    <div class="sec-head reveal">
+      <div class="kicker">QUICK START</div>
+      <h2>5 分钟<span class="grad-text">跑起来</span></h2>
+      <p>前置：Rust ≥ 1.77、Node.js ≥ 20 + pnpm ≥ 9、Windows WebView2 Runtime。</p>
+    </div>
+    <div class="start-wrap reveal">
+<pre class="code"><button class="copy-btn" id="copy-btn" type="button">复制</button><code><span class="cm"># 1. 克隆仓库</span>
+git clone https://github.com/tabortao/Vada.git vada
+cd vada
+
+<span class="cm"># 2. 安装依赖</span>
+pnpm install
+
+<span class="cm"># 3. 开发模式（热重载）</span>
+<span class="cmd">pnpm tauri dev</span>
+
+<span class="cm"># 4. 生产打包（NSIS 安装器）</span>
+<span class="cmd">pnpm tauri build</span>
+<span class="cm"># 产物在 src-tauri/target/release/bundle/nsis/</span></code></pre>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="f-brand"><img src="images/logo.png" alt="" /> Vada 瓦达</div>
+  <div>v2.42.1 · MIT License · 本地优先 · 数据永远属于你</div>
+  <div style="margin-top:6px">© 2026 T先生</div>
+</footer>
+
+<!-- 灯箱 -->
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="截图预览">
+  <button class="lb-btn lb-close" id="lb-close" type="button" aria-label="关闭">✕</button>
+  <button class="lb-btn lb-prev" id="lb-prev" type="button" aria-label="上一张">‹</button>
+  <div class="lb-stage">
+    <img id="lb-img" src="" alt="" />
+    <div class="lb-caption"><b id="lb-title"></b><span id="lb-desc"></span></div>
+  </div>
+  <button class="lb-btn lb-next" id="lb-next" type="button" aria-label="下一张">›</button>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---- 导航栏滚动阴影 ---- */
+  var nav = document.getElementById("nav");
+  function onScroll() { nav.classList.toggle("scrolled", window.scrollY > 10); }
+  window.addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+
+  /* ---- 滚动入场 ---- */
+  var reveals = document.querySelectorAll(".reveal");
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); }
+      });
+    }, { threshold: 0.12 });
+    reveals.forEach(function (el) { io.observe(el); });
+  } else {
+    reveals.forEach(function (el) { el.classList.add("in"); });
+  }
+
+  /* ---- 数字滚动 ---- */
+  var nums = document.querySelectorAll(".num[data-count]");
+  function animateNum(el) {
+    var target = parseInt(el.getAttribute("data-count"), 10) || 0;
+    var start = null, dur = 1100;
+    function step(ts) {
+      if (!start) start = ts;
+      var p = Math.min((ts - start) / dur, 1);
+      el.textContent = Math.round(target * (1 - Math.pow(1 - p, 3))).toString();
+      if (p < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+  if ("IntersectionObserver" in window) {
+    var nio = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) { animateNum(en.target); nio.unobserve(en.target); }
+      });
+    }, { threshold: 0.5 });
+    nums.forEach(function (el) { nio.observe(el); });
+  } else {
+    nums.forEach(function (el) { el.textContent = el.getAttribute("data-count"); });
+  }
+
+  /* ---- 灯箱 ---- */
+  var shots = Array.prototype.slice.call(document.querySelectorAll("#gallery-grid .shot"));
+  var lightbox = document.getElementById("lightbox");
+  var lbImg = document.getElementById("lb-img");
+  var lbTitle = document.getElementById("lb-title");
+  var lbDesc = document.getElementById("lb-desc");
+  var cur = 0;
+
+  function show(i) {
+    cur = (i + shots.length) % shots.length;
+    var el = shots[cur];
+    var img = el.querySelector("img");
+    lbImg.src = img.getAttribute("src");
+    lbImg.alt = img.getAttribute("alt") || "";
+    lbTitle.textContent = el.getAttribute("data-title") || "";
+    lbDesc.textContent = el.getAttribute("data-desc") || "";
+  }
+  function openLb(i) { show(i); lightbox.classList.add("open"); document.body.style.overflow = "hidden"; }
+  function closeLb() { lightbox.classList.remove("open"); document.body.style.overflow = ""; }
+
+  shots.forEach(function (el, i) {
+    el.addEventListener("click", function () { openLb(i); });
+  });
+  document.getElementById("lb-close").addEventListener("click", closeLb);
+  document.getElementById("lb-prev").addEventListener("click", function (e) { e.stopPropagation(); show(cur - 1); });
+  document.getElementById("lb-next").addEventListener("click", function (e) { e.stopPropagation(); show(cur + 1); });
+  lightbox.addEventListener("click", function (e) { if (e.target === lightbox) closeLb(); });
+  document.addEventListener("keydown", function (e) {
+    if (!lightbox.classList.contains("open")) return;
+    if (e.key === "Escape") closeLb();
+    else if (e.key === "ArrowLeft") show(cur - 1);
+    else if (e.key === "ArrowRight") show(cur + 1);
+  });
+
+  /* ---- 复制命令 ---- */
+  var copyBtn = document.getElementById("copy-btn");
+  if (copyBtn) {
+    copyBtn.addEventListener("click", function () {
+      var code = document.querySelector("pre.code code");
+      var text = code ? code.innerText : "";
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () {
+          copyBtn.textContent = "已复制 ✓";
+          setTimeout(function () { copyBtn.textContent = "复制"; }, 1600);
+        }).catch(function () {});
+      }
+    });
+  }
+})();
+</script>
+</body>
+</html>
