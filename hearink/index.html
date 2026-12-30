@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>HearInk — 离线音视频转文字 · 字幕生成工具</title>
+<meta name="description" content="HearInk：纯 Rust 打造的跨平台离线语音转文字工具。音频 / 视频一键生成带时间戳的字幕，全部在本机完成，不依赖 ffmpeg，不上传任何数据。" />
+<meta property="og:title" content="HearInk — 离线音视频转文字 · 字幕生成工具" />
+<meta property="og:description" content="纯 Rust、完全本地、不依赖 ffmpeg 的音视频转字幕工具。" />
+<meta property="og:type" content="website" />
+<meta property="og:image" content="images/UI-01.webp" />
+<link rel="icon" type="image/png" href="images/icon.png" />
+<style>
+  :root {
+    --bg: #07080f;
+    --bg-2: #0b0d18;
+    --text: #e9ebf5;
+    --muted: #9aa2ba;
+    --border: rgba(255, 255, 255, 0.09);
+    --card: rgba(255, 255, 255, 0.035);
+    --card-hover: rgba(255, 255, 255, 0.07);
+    --c1: #3b82f6;
+    --c2: #7c5cfc;
+    --c3: #22d3ee;
+    --grad: linear-gradient(120deg, #3b82f6, #7c5cfc 55%, #22d3ee);
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Inter", "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, -apple-system, sans-serif;
+    line-height: 1.65;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; text-decoration: none; }
+  img { display: block; max-width: 100%; }
+  ::selection { background: rgba(59, 130, 246, 0.45); }
+
+  /* 背景 */
+  .bg { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+  .bg::after {
+    content: ""; position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(ellipse 80% 55% at 50% 0%, #000 25%, transparent 78%);
+    -webkit-mask-image: radial-gradient(ellipse 80% 55% at 50% 0%, #000 25%, transparent 78%);
+  }
+  .blob { position: absolute; border-radius: 50%; filter: blur(100px); opacity: .5; animation: drift 18s ease-in-out infinite alternate; }
+  .blob.a { width: 520px; height: 520px; background: #2563eb; top: -160px; left: -140px; }
+  .blob.b { width: 460px; height: 460px; background: #7c3aed; top: 20%; right: -180px; animation-delay: -6s; }
+  .blob.c { width: 480px; height: 480px; background: #0e7490; bottom: -220px; left: 25%; animation-delay: -11s; }
+  @keyframes drift {
+    from { transform: translate(0, 0) scale(1); }
+    to { transform: translate(70px, -60px) scale(1.15); }
+  }
+
+  /* 导航 */
+  header.nav {
+    position: sticky; top: 0; z-index: 50;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    background: rgba(7, 8, 15, 0.72);
+    border-bottom: 1px solid var(--border);
+  }
+  .nav-in { max-width: 1120px; margin: 0 auto; padding: 0 24px; height: 64px; display: flex; align-items: center; gap: 14px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; letter-spacing: .2px; }
+  .brand img { width: 30px; height: 30px; border-radius: 9px; }
+  .nav-links { margin-left: auto; display: flex; align-items: center; gap: 26px; font-size: 14.5px; color: var(--muted); }
+  .nav-links a:hover { color: var(--text); }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 10px 18px; border-radius: 12px; font-size: 14.5px; font-weight: 600;
+    border: 1px solid var(--border); background: var(--card); color: var(--text);
+    transition: transform .18s ease, background .18s ease, border-color .18s ease;
+  }
+  .btn:hover { background: var(--card-hover); border-color: rgba(255,255,255,.18); transform: translateY(-1px); }
+  .btn.primary { background: var(--grad); border-color: transparent; color: #0a0b12; box-shadow: 0 10px 30px rgba(92, 108, 252, .28); }
+  .btn.primary:hover { filter: brightness(1.06); }
+  .btn.small { padding: 8px 14px; font-size: 13.5px; }
+
+  /* 通用 */
+  section { max-width: 1120px; margin: 0 auto; padding: 84px 24px; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: #a8b6ff; background: rgba(99,120,255,.12); border: 1px solid rgba(120,140,255,.28); padding: 5px 12px; border-radius: 999px; }
+  h2.title { font-size: clamp(24px, 3vw, 34px); letter-spacing: -.5px; margin-bottom: 10px; }
+  p.sub { color: var(--muted); max-width: 640px; }
+  .section-head { margin-bottom: 34px; }
+
+  /* Hero */
+  .hero { padding-top: 76px; padding-bottom: 40px; text-align: center; }
+  .hero h1 { font-size: clamp(40px, 7vw, 74px); letter-spacing: -2px; line-height: 1.05; margin: 22px 0 18px; }
+  .hero h1 .g { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero .lead { font-size: clamp(16px, 2vw, 20px); color: #c7cce0; max-width: 760px; margin: 0 auto 14px; }
+  .hero .sublead { color: var(--muted); margin-bottom: 32px; }
+  .cta { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-bottom: 26px; }
+  .meta-chips { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; color: var(--muted); font-size: 13.5px; }
+  .meta-chips span { border: 1px solid var(--border); background: var(--card); padding: 6px 12px; border-radius: 999px; }
+  .hero-shot {
+    margin: 48px auto 0; max-width: 1000px; border-radius: 20px; overflow: hidden;
+    border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 40px 100px rgba(0,0,0,.65), 0 0 0 1px rgba(120,140,255,.08);
+  }
+
+  /* 指标条 */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; max-width: 1000px; margin: 0 auto; padding: 0 24px 40px; }
+  .stat { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 16px; text-align: center; }
+  .stat b { display: block; font-size: 26px; letter-spacing: -.5px; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .stat span { color: var(--muted); font-size: 13px; }
+
+  /* 功能卡片 */
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 22px; transition: transform .2s ease, background .2s ease, border-color .2s ease;
+  }
+  .card:hover { transform: translateY(-3px); background: var(--card-hover); border-color: rgba(120,140,255,.28); }
+  .card .ico { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; font-size: 19px; background: rgba(99,120,255,.14); border: 1px solid rgba(120,140,255,.22); margin-bottom: 14px; }
+  .card h3 { font-size: 16px; margin-bottom: 6px; }
+  .card p { color: var(--muted); font-size: 14px; }
+
+  /* 截图 */
+  .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .shot { border-radius: 14px; overflow: hidden; border: 1px solid var(--border); background: var(--bg-2); }
+  .shot img { width: 100%; }
+  .shot figcaption { padding: 10px 14px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--border); }
+
+  /* 代码 */
+  .steps { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .panel { background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  .panel h3 { font-size: 15px; padding: 14px 18px; border-bottom: 1px solid var(--border); color: #cfd5ea; font-weight: 600; }
+  pre { padding: 16px 18px; overflow-x: auto; font-family: "JetBrains Mono", "Cascadia Mono", Consolas, monospace; font-size: 13px; color: #d6dbf0; line-height: 1.75; }
+  pre .c { color: #6f7893; }
+  code.inline { font-family: "JetBrains Mono", Consolas, monospace; font-size: .92em; background: rgba(255,255,255,.07); border: 1px solid var(--border); border-radius: 6px; padding: 1px 6px; }
+
+  /* 技术栈 */
+  .stack { display: flex; flex-wrap: wrap; gap: 10px; }
+  .stack a { display: inline-flex; align-items: center; gap: 8px; padding: 9px 15px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); font-size: 13.5px; color: #cbd2e8; }
+  .stack a:hover { background: var(--card-hover); border-color: rgba(120,140,255,.3); }
+  .stack em { font-style: normal; color: var(--muted); font-size: 12.5px; }
+
+  /* CTA 尾段 */
+  .endcta { text-align: center; padding: 80px 24px 96px; }
+  .endcta h2 { font-size: clamp(26px, 4vw, 40px); letter-spacing: -1px; margin-bottom: 12px; }
+  .endcta p { color: var(--muted); margin-bottom: 28px; }
+
+  footer { border-top: 1px solid var(--border); padding: 30px 24px; text-align: center; color: var(--muted); font-size: 13px; }
+  footer a:hover { color: var(--text); }
+
+  @media (max-width: 900px) {
+    .grid { grid-template-columns: 1fr 1fr; }
+    .stats { grid-template-columns: 1fr 1fr; }
+    .steps { grid-template-columns: 1fr; }
+    .nav-links { display: none; }
+  }
+  @media (max-width: 640px) {
+    .grid { grid-template-columns: 1fr; }
+    .shots { grid-template-columns: 1fr; }
+    section { padding: 60px 18px; }
+  }
+</style>
+</head>
+<body>
+<div class="bg"><div class="blob a"></div><div class="blob b"></div><div class="blob c"></div></div>
+
+<header class="nav">
+  <div class="nav-in">
+    <a class="brand" href="#top"><img src="images/icon.png" alt="HearInk" /> HearInk</a>
+    <nav class="nav-links">
+      <a href="#features">功能</a>
+      <a href="#shots">截图</a>
+      <a href="#start">上手</a>
+      <a href="#stack">技术栈</a>
+      <a href="https://github.com/tabortao/HearInk" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+    <a class="btn small primary" href="https://github.com/tabortao/HearInk/releases/latest" target="_blank" rel="noopener">下载</a>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <span class="eyebrow">纯 Rust · 完全离线 · 不依赖 ffmpeg</span>
+    <h1>音视频<span class="g">转文字</span><br />一键生成字幕</h1>
+    <p class="lead">把音频或视频拖进窗口，几秒后就得到一份带时间戳的字幕。</p>
+    <p class="sublead">解码、识别、模型解压全部在本机完成 —— 断网可用，隐私无顾虑。</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/tabortao/HearInk/releases/latest" target="_blank" rel="noopener">⬇ 下载最新版</a>
+      <a class="btn" href="https://github.com/tabortao/HearInk" target="_blank" rel="noopener">来源代码</a>
+    </div>
+    <div class="meta-chips">
+      <span>Windows / macOS / Linux</span>
+      <span>SRT · TXT · Markdown</span>
+      <span>自动语种检测</span>
+      <span>GPL-3.0-or-later</span>
+    </div>
+    <div class="hero-shot"><img src="images/UI-01.webp" alt="HearInk 工作台" /></div>
+  </section>
+
+  <div class="stats">
+    <div class="stat"><b>100%</b><span>本地识别，零上传</span></div>
+    <div class="stat"><b>13</b><span>支持的音视频格式</span></div>
+    <div class="stat"><b>41</b><span>可下载语言包</span></div>
+    <div class="stat"><b>0</b><span>外部依赖（无需 ffmpeg）</span></div>
+  </div>
+
+  <section id="features">
+    <div class="section-head">
+      <h2 class="title">该有的都有，不该上传的一个字节都不传</h2>
+      <p class="sub">从导入到导出，整条链路都在你自己的电脑上跑完。</p>
+    </div>
+    <div class="grid">
+      <div class="card"><div class="ico">🎬</div><h3>音频与视频</h3><p>支持 wav / mp3 / m4a / aac / flac / ogg，以及 mp4 / mov / mkv / webm 视频，自动提取其中的音轨。</p></div>
+      <div class="card"><div class="ico">⚡</div><h3>流式识别</h3><p>后台线程识别，字幕逐句实时出现在界面上，随时可以停止或清空。</p></div>
+      <div class="card"><div class="ico">🌐</div><h3>自动语种检测</h3><p>内置 tinylid 判断语种并自动选用语言包，也可手动切换汉语、英语等。</p></div>
+      <div class="card"><div class="ico">✂️</div><h3>智能断句</h3><p>按句末标点、语音停顿与长度切分，输出统一为简体中文。</p></div>
+      <div class="card"><div class="ico">📄</div><h3>多格式导出</h3><p>SRT 字幕、TXT 纯文本、Markdown（含音视频名 / 语种 / 时长），还有一键复制全文。</p></div>
+      <div class="card"><div class="ico">▶️</div><h3>对照校对</h3><p>点「播放原文件」用系统播放器打开，边看边改字幕。</p></div>
+      <div class="card"><div class="ico">📦</div><h3>模型管理</h3><p>设置页列出全部语言包，点击下载、显示进度、可删除，下载后自动解压。</p></div>
+      <div class="card"><div class="ico">📊</div><h3>识别统计</h3><p>文件数、字数、字幕片段、累计时长、识别速度与近 7 天趋势。</p></div>
+      <div class="card"><div class="ico">🎨</div><h3>浅色 / 深色主题</h3><p>一键切换，中英文界面切换，选择都会记住。</p></div>
+    </div>
+  </section>
+
+  <section id="shots">
+    <div class="section-head">
+      <h2 class="title">界面一览</h2>
+      <p class="sub">左侧导航 + 工作台 / 统计 / 设置 / 关于，浅色深色都好看。</p>
+    </div>
+    <div class="shots">
+      <figure class="shot"><img src="images/UI-01.webp" alt="工作台" /><figcaption>工作台 · 导入、识别与字幕输出</figcaption></figure>
+      <figure class="shot"><img src="images/UI-02.webp" alt="设置页" /><figcaption>设置 · 语言模型下载与基础设置</figcaption></figure>
+      <figure class="shot"><img src="images/UI-03.webp" alt="统计页" /><figcaption>统计 · 识别数据总览</figcaption></figure>
+      <figure class="shot"><img src="images/UI-04.webp" alt="关于页" /><figcaption>关于 · 版本与开源组件致谢</figcaption></figure>
+      <figure class="shot"><img src="images/UI-05.webp" alt="深色工作台" /><figcaption>深色主题 · 工作台</figcaption></figure>
+      <figure class="shot"><img src="images/UI-06.webp" alt="深色统计页" /><figcaption>深色主题 · 统计</figcaption></figure>
+    </div>
+  </section>
+
+  <section id="start">
+    <div class="section-head">
+      <h2 class="title">三步就能用</h2>
+      <p class="sub">首次使用到「设置」下载 <code class="inline">silero_vad.onnx</code> 与语言包即可。</p>
+    </div>
+    <div class="steps">
+      <div class="panel">
+        <h3>安装发行版</h3>
+        <pre><span class="c"># 从 Releases 下载压缩包，解压后运行</span>
+hearink
+
+<span class="c"># 也可以直接带文件启动</span>
+hearink path/to/audio.mp3
+hearink path/to/video.mp4</pre>
+      </div>
+      <div class="panel">
+        <h3>从源码构建</h3>
+        <pre><span class="c"># 需要 Rust 1.85+</span>
+git clone https://github.com/tabortao/HearInk.git
+cd HearInk
+cargo build --release
+
+<span class="c"># 产物在 target/release/</span></pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="stack">
+    <div class="section-head">
+      <h2 class="title">技术栈</h2>
+      <p class="sub">全部用 Rust 拼出来，没有一个外部二进制依赖。</p>
+    </div>
+    <div class="stack">
+      <a href="https://github.com/DEEIX-AI/cpui" target="_blank" rel="noopener">cpui <em>桌面 UI</em></a>
+      <a href="https://github.com/dkaraush/tinyasr" target="_blank" rel="noopener">tinyasr <em>语音识别</em></a>
+      <a href="https://huggingface.co/TelegramMessenger/TinyASR" target="_blank" rel="noopener">TinyASR 模型 <em>语言包</em></a>
+      <a href="https://github.com/snakers4/silero-vad" target="_blank" rel="noopener">Silero VAD <em>语音活动检测</em></a>
+      <a href="https://github.com/pdeljanov/Symphonia" target="_blank" rel="noopener">symphonia <em>音频解码</em></a>
+      <a href="https://github.com/HEnquist/rubato" target="_blank" rel="noopener">rubato <em>重采样</em></a>
+      <a href="https://github.com/rust-lang/rust" target="_blank" rel="noopener">Rust <em>语言</em></a>
+    </div>
+  </section>
+
+  <div class="endcta">
+    <h2>现在就试试 HearInk</h2>
+    <p>下载即用，不需要注册，不需要联网。</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/tabortao/HearInk/releases/latest" target="_blank" rel="noopener">⬇ 下载最新版</a>
+      <a class="btn" href="https://github.com/tabortao/HearInk" target="_blank" rel="noopener">★ 给个 Star</a>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <p>HearInk · GPL-3.0-or-later · <a href="https://github.com/tabortao/HearInk" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/tabortao/HearInk/issues" target="_blank" rel="noopener">反馈问题</a> · <a href="./">返回首页</a></p>
+  <p style="margin-top:8px;opacity:.7">用 Rust 打造 · 感谢 tinyasr、cpui、Silero VAD 等开源项目</p>
+</footer>
+</body>
+</html>
